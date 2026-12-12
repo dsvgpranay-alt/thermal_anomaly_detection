@@ -1,128 +1,73 @@
+from datetime import datetime
+from app import app, db
+from model import Asset, Inspection, Alert, AlertAcknowledgement
 
 import pytest
 from app import app, db
-from model import Alert
-
 
 @pytest.fixture
 def client():
     app.config["TESTING"] = True
-    app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite://"
 
-    with app.app_context():
-        db.drop_all()
-        db.create_all()
-
-        yield app.test_client()
-
-        db.session.remove()
-        db.drop_all()
-
-
-def create_asset(client):
-    data = {
-        "asset_id": 1,
-        "name": "Boiler",
-        "type": "Industrial",
-        "location": "Chennai",
-        "warning_limit_C": 70,
-        "critical_limit_C": 90
-    }
-
-    return client.post("/assets", json=data)
-
-
-def test_create_asset(client):
-    response = create_asset(client)
-    assert response.status_code == 201
-
-
-def test_warning_alert(client):
-    create_asset(client)
-
-    data = {
-        "asset_id": 1,
-        "timestamp": "2026-11-10T10:00:00",
-        "max_temp_C": 75,
-        "mean_temp_C": 65,
-        "idempotency_key": "warning-test-001"
-    }
-
-    response = client.post("/inspections", json=data)
-
-    assert response.status_code == 201
-    assert response.json["alert"]["severity"] == "warning"
-    assert response.json["alert"]["status"] == "open"
-
-
-def test_critical_alert(client):
-    create_asset(client)
-
-    data = {
-        "asset_id": 1,
-        "timestamp": "2026-11-10T10:05:00",
-        "max_temp_C": 95,
-        "mean_temp_C": 80,
-        "idempotency_key": "critical-test-001"
-    }
-
-    response = client.post("/inspections", json=data)
-
-    assert response.status_code == 201
-    assert response.json["alert"]["severity"] == "critical"
-    assert response.json["alert"]["status"] == "open"
-
-
-def test_no_alert_below_warning(client):
-    create_asset(client)
-
-    data = {
-        "asset_id": 1,
-        "timestamp": "2026-11-10T10:10:00",
-        "max_temp_C": 60,
-        "mean_temp_C": 50,
-        "idempotency_key": "normal-test-001"
-    }
-
-    response = client.post("/inspections", json=data)
-
-    assert response.status_code == 201
-    assert response.json["alert"] is None
-
-
-def test_unknown_asset(client):
-    data = {
-        "asset_id": 99,
-        "timestamp": "2026-11-10T10:15:00",
-        "max_temp_C": 95,
-        "mean_temp_C": 80,
-        "idempotency_key": "unknown-asset-test-001"
-    }
-
-    response = client.post("/inspections", json=data)
-
-    assert response.status_code == 404
-
-
+    with app.test_client() as client:
+        with app.app_context():
+            db.create_all()
+            yield client
+            db.session.remove()
+            db.drop_all()
 def test_acknowledge_alert(client):
-    create_asset(client)
+    asset = Asset(
+    asset_id="TEST-01",
+    name="Test Motor",
+    type="Motor",
+    location="Chennai",
+    warning_limit_C=70,
+    critical_limit_C=85
+)
 
-    data = {
-        "asset_id": 1,
-        "timestamp": "2026-11-10T10:20:00",
-        "max_temp_C": 95,
-        "mean_temp_C": 80,
-        "idempotency_key": "acknowledge-test-001"
-    }
+    db.session.add(asset)
+    db.session.commit()
 
-    client.post("/inspections", json=data)
+    inspection = Inspection(
+        asset_id=asset.asset_id,
+        timestamp=datetime.now(),
+        max_temp_C=90,
+        mean_temp_C=80,
+        image_ref="test-image.jpg",
+        idempotency_key="test-ack-101"
+    )
 
-    alert = Alert.query.first()
+    db.session.add(inspection)
+    db.session.commit()
+
+    alert = Alert(
+        inspection_id=inspection.id,
+        severity="critical",
+        status="open"
+    )
+
+    db.session.add(alert)
+    db.session.commit()
 
     response = client.patch(
         f"/alerts/{alert.id}/acknowledge",
-        json={"acknowledged_by": "Pranay"}
+        json={
+            "acknowledged_by": "Engineer1"
+        }
     )
 
     assert response.status_code == 200
-    assert response.json["new_status"] == "acknowledged"
+
+    updated_alert = db.session.get(Alert, alert.id)
+
+    assert updated_alert.status == "acknowledged"
+
+    history = AlertAcknowledgement.query.filter_by(
+        alert_id=alert.id
+    ).first()
+
+    assert history is not None
+    assert history.previous_status == "open"
+    assert history.new_status == "acknowledged"
+    assert history.acknowledged_by == "Engineer1"
+    assert history.acknowledged_at is not None

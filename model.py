@@ -17,7 +17,7 @@ class Asset(db.Model):
 class Inspection(db.Model):
     __tablename__ = "inspections"
     id = db.Column(db.Integer, primary_key=True)
-    asset_id = db.Column(db.Integer,db.ForeignKey("assets.asset_id"),nullable=False)
+    asset_id = db.Column(db.String(20),db.ForeignKey("assets.asset_id"),nullable=False)
     timestamp = db.Column(db.DateTime,default=lambda: datetime.now(timezone.utc),nullable=False)
     max_temp_C = db.Column(db.Float, nullable=False)
     mean_temp_C = db.Column(db.Float, nullable=False)

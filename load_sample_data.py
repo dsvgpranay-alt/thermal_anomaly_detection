@@ -33,7 +33,6 @@ for inspection in data["inspections"]:
 
     payload = inspection.copy()
 
-    # Add a unique, repeatable idempotency key
     payload["idempotency_key"] = (
         f'{inspection["asset_id"]}-{inspection["timestamp"]}'
     )

@@ -46,7 +46,7 @@ def inspections():
     db.session.commit()
     return jsonify({"message": "Inspection created successfully","inspection_id": inspection.id,"alert": {"severity": alert.severity,"status": alert.status} if alert else None}), 201
 
-@app.route("/assets/<int:asset_id>/inspections",methods=["GET"])
+@app.route("/assets/<asset_id>/inspections",methods=["GET"])
 def inspection_list(asset_id):
     inspection=Inspection.query.filter_by(asset_id=asset_id).order_by(Inspection.timestamp.desc()).all()
     if not inspection:
@@ -65,7 +65,7 @@ def alerts():
         result.append({"id":row.id,"inspection_id":row.inspection_id,"severity":row.severity,"status":row.status})
     return jsonify(result), 200
 
-@app.route("/assets/<int:asset_id>", methods=["PATCH"])
+@app.route("/assets/<asset_id>", methods=["PATCH"])
 def update_assets(asset_id):
     asset=Asset.query.filter_by(asset_id=asset_id).first()
     data=request.get_json()
