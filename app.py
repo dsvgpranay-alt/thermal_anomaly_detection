@@ -1,9 +1,43 @@
 from flask import Flask, request, jsonify
 from model import *
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+
 app = Flask(__name__)
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///thermal.db"
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 db.init_app(app)
+
+@app.errorhandler(400)
+def bad_request(error):
+    return jsonify({
+        "error": "Bad Request",
+        "message": "Invalid request."
+    }), 400
+
+
+@app.errorhandler(404)
+def not_found(error):
+    return jsonify({
+        "error": "Not Found",
+        "message": "The requested resource was not found."
+    }), 404
+
+
+@app.errorhandler(405)
+def method_not_allowed(error):
+    return jsonify({
+        "error": "Method Not Allowed",
+        "message": "This HTTP method is not supported for this endpoint."
+    }), 405
+
+
+@app.errorhandler(500)
+def internal_server_error(error):
+    db.session.rollback()
+    return jsonify({
+        "error": "Internal Server Error",
+        "message": "An unexpected error occurred."
+    }), 500
 
 @app.route("/assets",methods=["POST"])
 def assets():
